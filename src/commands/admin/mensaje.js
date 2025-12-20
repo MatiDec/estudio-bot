@@ -111,20 +111,12 @@ export default {
       const rol = interaction.options.getRole('rol');
       const rolesActuales = getAdminRoles();
 
-      // Primera vez → solo owner
-      if (rolesActuales.length === 0) {
-        if (interaction.guild.ownerId !== interaction.user.id) {
-          return interaction.reply({
-            content: '🔒 Solo el dueño del servidor puede configurar el rol inicial.',
-            flags: 64
-          });
-        }
-      }
+      const esOwner = interaction.guild.ownerId === interaction.user.id;
+      const esAdministrador = interaction.member.permissions.has('Administrator');
 
-      // Ya existe → solo admin
-      else if (!isAdmin(interaction)) {
+      if (!esOwner && !esAdministrador) {
         return interaction.reply({
-          content: '🔒 Solo un administrador puede modificar los roles.',
+          content: '🔒 Solo el dueño del servidor o un administrador pueden configurar este rol.',
           flags: 64
         });
       }
@@ -141,9 +133,10 @@ export default {
 
       return interaction.reply({
         content: `✅ Rol administrador agregado: <@&${rol.id}>`,
-          flags: 64
+        flags: 64
       });
     }
+
 
     // ➕ CREAR
     if (sub === 'crear') {
