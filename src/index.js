@@ -32,11 +32,7 @@ async function cargarComandos(dir) {
     const commandPath = pathToFileURL(fullPath).href;
     const { default: command } = await import(commandPath);
 
-    // ⚠️ Comprobamos que tenga .data y .name
-    if (!command || !command.data || !command.data.name) {
-      console.warn(`⚠️ El archivo ${file} no exporta un comando válido (falta "data.name"). Se ignora.`);
-      continue;
-    }
+    if (file === 'admin.js') continue;
 
     client.commands.set(command.data.name, command);
   }
