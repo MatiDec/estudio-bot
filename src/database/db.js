@@ -1,156 +1,308 @@
 // ARCHIVO db.js
-import Database from 'better-sqlite3';
-import path from 'path';
-import { fileURLToPath } from 'url';
+import pg from 'pg';
+import 'dotenv/config';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const { Pool } = pg;
 
-const db = new Database(path.join(__dirname, '../../data/bot.db'));
+// Configuración de PostgreSQL
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false
+});
 
-/* =========================
-   CONFIGURACIÓN GLOBAL
-========================= */
-db.prepare(`
-CREATE TABLE IF NOT EXISTS config (
-  clave TEXT PRIMARY KEY,
-  valor TEXT
-)
-`).run();
+// Inicializar tablas
+async function inicializarDB() {
+  const client = await pool.connect();
+  
+  try {
+    // Tabla de configuración
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS config (
+        clave TEXT PRIMARY KEY,
+        valor TEXT
+      )
+    `);
 
-/* =========================
-   TAREAS
-========================= */
-db.prepare(`
-CREATE TABLE IF NOT EXISTS tareas (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_id TEXT,
-  descripcion TEXT,
-  fecha_limite DATETIME,
-  estado TEXT DEFAULT 'pendiente'
-)
-`).run();
+    // Tabla de tareas
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS tareas (
+        id SERIAL PRIMARY KEY,
+        user_id TEXT,
+        descripcion TEXT,
+        fecha_limite TIMESTAMP,
+        estado TEXT DEFAULT 'pendiente'
+      )
+    `);
 
-/* =========================
-   RECORDATORIOS
-========================= */
-db.prepare(`
-CREATE TABLE IF NOT EXISTS recordatorios (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  tarea_id INTEGER,
-  user_id TEXT,
-  mensaje TEXT,
-  fecha DATETIME,
-  enviado INTEGER DEFAULT 0
-)
-`).run();
+    // Tabla de recordatorios
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS recordatorios (
+        id SERIAL PRIMARY KEY,
+        tarea_id INTEGER,
+        user_id TEXT,
+        mensaje TEXT,
+        fecha TIMESTAMP,
+        enviado INTEGER DEFAULT 0
+      )
+    `);
 
-/* =========================
-   MENSAJES PROGRAMADOS
-========================= */
-db.prepare(`
-CREATE TABLE IF NOT EXISTS mensajes (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  contenido TEXT,
-  canal_id TEXT,
-  fecha_envio DATETIME,
-  enviado INTEGER DEFAULT 0
-)
-`).run();
+    // Tabla de mensajes programados
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS mensajes (
+        id SERIAL PRIMARY KEY,
+        contenido TEXT,
+        canal_id TEXT,
+        fecha_envio TIMESTAMP,
+        enviado INTEGER DEFAULT 0
+      )
+    `);
 
+    console.log('✅ Base de datos PostgreSQL inicializada');
+  } catch (err) {
+    console.error('❌ Error inicializando DB:', err);
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+// Ejecutar inicialización
+await inicializarDB();
 
 /* =========================
    FUNCIONES
 ========================= */
 export default {
   /* config */
-  setConfig: (k, v) =>
-    db.prepare(`INSERT OR REPLACE INTO config VALUES (?,?)`).run(k, v),
-  getConfig: k =>
-    db.prepare(`SELECT valor FROM config WHERE clave=?`).get(k)?.valor,
-
-  /* tareas */
-  crearTarea: (u, d, f) =>
-  db.prepare(`
-    INSERT INTO tareas (user_id, descripcion, fecha_limite)
-    VALUES (?,?,?)
-  `).run(u, d, f).lastInsertRowid,
-
-  obtenerTareas: u =>
-    db.prepare(`SELECT * FROM tareas WHERE user_id=?`).all(u),
-
-  completarTarea: (u, id) =>
-    db.prepare(`UPDATE tareas SET estado='completada' WHERE id=? AND user_id=?`)
-      .run(id, u).changes,
-
-  eliminarTarea: (u, id) =>
-    db.prepare(`DELETE FROM tareas WHERE id=? AND user_id=?`)
-      .run(id, u).changes,
-  actualizarTarea: (u, id, campos) => {
-    const sets = Object.keys(campos).map(k => `${k}=?`).join(',');
-    const values = Object.values(campos);
-    return db.prepare(
-      `UPDATE tareas SET ${sets} WHERE id=? AND user_id=?`
-    ).run(...values, id, u).changes;
+  setConfig: async (k, v) => {
+    const client = await pool.connect();
+    try {
+      await client.query(
+        `INSERT INTO config (clave, valor) VALUES ($1, $2)
+         ON CONFLICT (clave) DO UPDATE SET valor = $2`,
+        [k, v]
+      );
+    } finally {
+      client.release();
+    }
   },
 
-  cancelarRecordatoriosTarea: (tareaId) =>
-    db.prepare(
-      `DELETE FROM recordatorios WHERE tarea_id=?`
-    ).run(tareaId),
+  getConfig: async (k) => {
+    const client = await pool.connect();
+    try {
+      const result = await client.query(
+        `SELECT valor FROM config WHERE clave = $1`,
+        [k]
+      );
+      return result.rows[0]?.valor;
+    } finally {
+      client.release();
+    }
+  },
+
+  /* tareas */
+  crearTarea: async (u, d, f) => {
+    const client = await pool.connect();
+    try {
+      const result = await client.query(
+        `INSERT INTO tareas (user_id, descripcion, fecha_limite)
+         VALUES ($1, $2, $3) RETURNING id`,
+        [u, d, f]
+      );
+      return result.rows[0].id;
+    } finally {
+      client.release();
+    }
+  },
+
+  obtenerTareas: async (u) => {
+    const client = await pool.connect();
+    try {
+      const result = await client.query(
+        `SELECT * FROM tareas WHERE user_id = $1`,
+        [u]
+      );
+      return result.rows;
+    } finally {
+      client.release();
+    }
+  },
+
+  completarTarea: async (u, id) => {
+    const client = await pool.connect();
+    try {
+      const result = await client.query(
+        `UPDATE tareas SET estado = 'completada' 
+         WHERE id = $1 AND user_id = $2`,
+        [id, u]
+      );
+      return result.rowCount;
+    } finally {
+      client.release();
+    }
+  },
+
+  eliminarTarea: async (u, id) => {
+    const client = await pool.connect();
+    try {
+      const result = await client.query(
+        `DELETE FROM tareas WHERE id = $1 AND user_id = $2`,
+        [id, u]
+      );
+      return result.rowCount;
+    } finally {
+      client.release();
+    }
+  },
+
+  actualizarTarea: async (u, id, campos) => {
+    const client = await pool.connect();
+    try {
+      const sets = Object.keys(campos).map((k, i) => `${k} = $${i + 1}`).join(', ');
+      const values = [...Object.values(campos), id, u];
+      
+      const result = await client.query(
+        `UPDATE tareas SET ${sets} WHERE id = $${values.length - 1} AND user_id = $${values.length}`,
+        values
+      );
+      return result.rowCount;
+    } finally {
+      client.release();
+    }
+  },
+
+  cancelarRecordatoriosTarea: async (tareaId) => {
+    const client = await pool.connect();
+    try {
+      const result = await client.query(
+        `DELETE FROM recordatorios WHERE tarea_id = $1`,
+        [tareaId]
+      );
+      return result.rowCount;
+    } finally {
+      client.release();
+    }
+  },
 
   /* recordatorios */
-  crearRecordatorio: (t, u, m, f) =>
-    db.prepare(`INSERT INTO recordatorios VALUES (NULL,?,?,?, ?,0)`)
-      .run(t, u, m, f),
+  crearRecordatorio: async (t, u, m, f) => {
+    const client = await pool.connect();
+    try {
+      await client.query(
+        `INSERT INTO recordatorios (tarea_id, user_id, mensaje, fecha, enviado)
+         VALUES ($1, $2, $3, $4, 0)`,
+        [t, u, m, f]
+      );
+    } finally {
+      client.release();
+    }
+  },
 
-  recordatoriosPendientes: () =>
-    db.prepare(`
-      SELECT * FROM recordatorios
-      WHERE enviado=0 AND datetime(fecha)<=datetime('now')
-    `).all(),
+  recordatoriosPendientes: async () => {
+    const client = await pool.connect();
+    try {
+      const result = await client.query(
+        `SELECT * FROM recordatorios
+         WHERE enviado = 0 AND fecha <= NOW()`
+      );
+      return result.rows;
+    } finally {
+      client.release();
+    }
+  },
 
-  marcarRecordatorio: id =>
-    db.prepare(`UPDATE recordatorios SET enviado=1 WHERE id=?`).run(id),
+  marcarRecordatorio: async (id) => {
+    const client = await pool.connect();
+    try {
+      await client.query(
+        `UPDATE recordatorios SET enviado = 1 WHERE id = $1`,
+        [id]
+      );
+    } finally {
+      client.release();
+    }
+  },
 
   /* mensajes */
-  crearMensaje: d =>
-    db.prepare(`
-      INSERT INTO mensajes (contenido, canal_id, fecha_envio)
-      VALUES (?,?,?)
-    `).run(d.contenido, d.canal_id, d.fecha_envio),
+  crearMensaje: async (d) => {
+    const client = await pool.connect();
+    try {
+      await client.query(
+        `INSERT INTO mensajes (contenido, canal_id, fecha_envio)
+         VALUES ($1, $2, $3)`,
+        [d.contenido, d.canal_id, d.fecha_envio]
+      );
+    } finally {
+      client.release();
+    }
+  },
 
-  listarMensajes: () =>
-    db.prepare(`SELECT * FROM mensajes WHERE enviado=0`).all(),
+  listarMensajes: async () => {
+    const client = await pool.connect();
+    try {
+      const result = await client.query(
+        `SELECT * FROM mensajes WHERE enviado = 0`
+      );
+      return result.rows;
+    } finally {
+      client.release();
+    }
+  },
 
-  editarMensaje: (id, campo, valor) => {
-    const camposPermitidos = [
-      'contenido',
-      'fecha_envio',
-      'activo',
-      'canal_id'
-    ];
+  editarMensaje: async (id, campo, valor) => {
+    const camposPermitidos = ['contenido', 'fecha_envio', 'activo', 'canal_id'];
 
     if (!camposPermitidos.includes(campo)) {
       throw new Error(`Campo inválido: ${campo}`);
     }
 
-    return db.prepare(
-      `UPDATE mensajes SET ${campo}=? WHERE id=?`
-    ).run(valor, id).changes;
+    const client = await pool.connect();
+    try {
+      const result = await client.query(
+        `UPDATE mensajes SET ${campo} = $1 WHERE id = $2`,
+        [valor, id]
+      );
+      return result.rowCount;
+    } finally {
+      client.release();
+    }
   },
 
-  borrarMensaje: id =>
-    db.prepare(`DELETE FROM mensajes WHERE id=?`).run(id),
+  borrarMensaje: async (id) => {
+    const client = await pool.connect();
+    try {
+      const result = await client.query(
+        `DELETE FROM mensajes WHERE id = $1`,
+        [id]
+      );
+      return result;
+    } finally {
+      client.release();
+    }
+  },
 
-  marcarMensajeEnviado: id =>
-    db.prepare(`UPDATE mensajes SET enviado=1 WHERE id=?`).run(id),
+  marcarMensajeEnviado: async (id) => {
+    const client = await pool.connect();
+    try {
+      await client.query(
+        `UPDATE mensajes SET enviado = 1 WHERE id = $1`,
+        [id]
+      );
+    } finally {
+      client.release();
+    }
+  },
 
-  mensajesPendientes: () =>
-    db.prepare(`
-      SELECT * FROM mensajes
-      WHERE enviado=0 AND datetime(fecha_envio)<=datetime('now')
-    `).all(),
-
-      
+  mensajesPendientes: async () => {
+    const client = await pool.connect();
+    try {
+      const result = await client.query(
+        `SELECT * FROM mensajes
+         WHERE enviado = 0 AND fecha_envio <= NOW()`
+      );
+      return result.rows;
+    } finally {
+      client.release();
+    }
+  }
 };

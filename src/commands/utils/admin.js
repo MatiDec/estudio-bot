@@ -1,23 +1,24 @@
 // ARCHIVO admin.js
 import db from '../../database/db.js';
 
-export function getAdminRoles() {
+export async function getAdminRoles() {
   try {
-    return JSON.parse(db.getConfig('ADMIN_ROLES') || '[]');
+    const roles = await db.getConfig('ADMIN_ROLES');
+    return JSON.parse(roles || '[]');
   } catch {
     return [];
   }
 }
 
-export function setAdminRoles(roles) {
-  db.setConfig('ADMIN_ROLES', JSON.stringify(roles));
+export async function setAdminRoles(roles) {
+  await db.setConfig('ADMIN_ROLES', JSON.stringify(roles));
 }
 
-export function isAdmin(interaction) {
+export async function isAdmin(interaction) {
   // Owner siempre tiene permiso
   if (interaction.guild.ownerId === interaction.user.id) return true;
 
-  const adminRoles = getAdminRoles();
+  const adminRoles = await getAdminRoles();
   if (!adminRoles.length) return false;
   
   return interaction.member.roles.cache.some(r => 

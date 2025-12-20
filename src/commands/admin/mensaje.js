@@ -89,7 +89,7 @@ export default {
 
   async execute(interaction) {
     const sub = interaction.options.getSubcommand();
-    const adminRoles = getAdminRoles();
+    const adminRoles = await getAdminRoles();
 
     // Si no está configurado y no es setrol
     if (adminRoles.length === 0 && sub !== 'setrol') {
@@ -100,7 +100,7 @@ export default {
     }
 
     // Si está configurado y no es admin
-    if (adminRoles.length > 0 && !isAdmin(interaction)) {
+    if (adminRoles.length > 0 && !await isAdmin(interaction)) {
       return interaction.reply({
         content: '🔒 No tenés permisos para usar este comando.',
         flags: 64
@@ -129,7 +129,7 @@ export default {
       }
 
       rolesActuales.push(rol.id);
-      setAdminRoles(rolesActuales);
+      await setAdminRoles(rolesActuales);
 
       return interaction.reply({
         content: `✅ Rol administrador agregado: <@&${rol.id}>`,
