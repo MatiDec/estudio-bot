@@ -1,20 +1,10 @@
-# Usa Node.js
-FROM node:20
+FROM node:20-alpine
 
-# Crear directorio de app
 WORKDIR /app
 
-# Copia package.json y lock
 COPY package.json package-lock.json ./
+RUN npm install --omit=dev
 
-# Instalar dependencias
-RUN npm install
-
-# Copiar el resto del código
 COPY . .
 
-# Exponer puerto falso (no sirve para Discord, pero Fly lo necesita)
-EXPOSE 3000
-
-# Arrancar tu bot
 CMD ["node", "src/index.js"]
