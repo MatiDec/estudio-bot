@@ -1,7 +1,7 @@
 // ARCHIVO mensaje.js
 import { SlashCommandBuilder } from 'discord.js';
 import db from '../../database/db.js';
-import { getAdminRoles, setAdminRoles, isAdmin } from '../utils/admin.js';
+import { getAdminRoles, setAdminRoles, isAdmin } from '../../utils/admin.js';
 
 export default {
   data: new SlashCommandBuilder()
@@ -26,7 +26,6 @@ export default {
             .setDescription('Fecha y hora (YYYY-MM-DD HH:MM)')
             .setRequired(true)
         )
-
     )
 
     .addSubcommand(s =>
@@ -57,12 +56,8 @@ export default {
             .setDescription('Nuevo contenido')
         )
         .addStringOption(o =>
-          o.setName('hora')
-            .setDescription('Nueva hora HH:MM')
-        )
-        .addStringOption(o =>
-          o.setName('dias')
-            .setDescription('Nuevos días (0-6)')
+          o.setName('fecha')
+            .setDescription('Nueva fecha (YYYY-MM-DD HH:MM)')
         )
     )
 
@@ -76,7 +71,6 @@ export default {
         )
     )
 
-
     .addSubcommand(s =>
       s.setName('setrol')
         .setDescription('Configurar rol administrador del bot')
@@ -84,7 +78,7 @@ export default {
           o.setName('rol')
             .setDescription('Rol administrador')
             .setRequired(true)
-          )
+        )
     ),
 
   async execute(interaction) {
@@ -100,7 +94,7 @@ export default {
     }
 
     // Si está configurado y no es admin
-    if (adminRoles.length > 0 && !await isAdmin(interaction)) {
+    if (adminRoles.length > 0 && !(await isAdmin(interaction))) {
       return interaction.reply({
         content: '🔒 No tenés permisos para usar este comando.',
         flags: 64
@@ -109,7 +103,7 @@ export default {
 
     if (sub === 'setrol') {
       const rol = interaction.options.getRole('rol');
-      const rolesActuales = getAdminRoles();
+      const rolesActuales = await getAdminRoles();
 
       const esOwner = interaction.guild.ownerId === interaction.user.id;
       const esAdministrador = interaction.member.permissions.has('Administrator');
@@ -137,10 +131,8 @@ export default {
       });
     }
 
-
     // ➕ CREAR
     if (sub === 'crear') {
-
       const contenido = interaction.options.getString('contenido');
       const canal = interaction.options.getChannel('canal');
 
@@ -163,7 +155,7 @@ export default {
         });
       }
 
-      db.crearMensaje({
+      await db.crearMensaje({
         contenido,
         canal_id: canal.id,
         fecha_envio: fecha.toISOString()
@@ -177,21 +169,19 @@ export default {
 
     // 📋 LISTAR
     if (sub === 'listar') {
-      const mensajes = db.listarMensajes();
+      const mensajes = await db.listarMensajes();
 
       if (mensajes.length === 0) {
         return interaction.reply({
-          content: '📭 No hay mensajes programados.',
+          content: '🔭 No hay mensajes programados.',
           flags: 64
         });
       }
 
       const texto = mensajes
         .map(m =>
-          `• **#${m.id}**
-        📨 ${m.contenido}
-        📅 ${new Date(m.fecha_envio).toLocaleString('es-AR')}`
-        ).join('\n');
+          `• **#${m.id}**\n📨 ${m.contenido}\n📅 ${new Date(m.fecha_envio).toLocaleString('es-AR')}`
+        ).join('\n\n');
 
       return interaction.reply({
         content: `📢 **Mensajes activos:**\n${texto}`,
@@ -202,9 +192,9 @@ export default {
     // ❌ BORRAR
     if (sub === 'borrar') {
       const id = interaction.options.getInteger('id');
-      const res = db.borrarMensaje(id);
+      const res = await db.borrarMensaje(id);
 
-      if (res.changes === 0) {
+      if (res.rowCount === 0) {
         return interaction.reply({
           content: '❌ No existe un mensaje con ese ID.',
           flags: 64
@@ -221,37 +211,26 @@ export default {
     if (sub === 'editar') {
       const id = interaction.options.getInteger('id');
       const contenido = interaction.options.getString('contenido');
-      const hora = interaction.options.getString('hora');
-      const dias = interaction.options.getString('dias');
+      const fechaStr = interaction.options.getString('fecha');
 
       let cambios = 0;
 
-      if (hora && !/^\d{2}:\d{2}$/.test(hora)) {
-        return interaction.reply({
-          content: '❌ Hora inválida. Usá HH:MM',
-          flags: 64
-        });
-      }
-
-      if (dias && !/^[0-6](,[0-6])*$/.test(dias)) {
-        return interaction.reply({
-          content: '❌ Días inválidos.',
-          flags: 64
-        });
-      }
-
       if (contenido) {
-        db.editarMensaje(id, 'contenido', contenido);
+        await db.editarMensaje(id, 'contenido', contenido);
         cambios++;
       }
 
-      if (hora) {
-        db.editarMensaje(id, 'hora', hora);
-        cambios++;
-      }
+      if (fechaStr) {
+        const fecha = new Date(fechaStr.replace(' ', 'T'));
 
-      if (dias) {
-        db.editarMensaje(id, 'dias', dias);
+        if (isNaN(fecha.getTime())) {
+          return interaction.reply({
+            content: '❌ Fecha inválida. Usá YYYY-MM-DD HH:MM',
+            flags: 64
+          });
+        }
+
+        await db.editarMensaje(id, 'fecha_envio', fecha.toISOString());
         cambios++;
       }
 
@@ -272,7 +251,7 @@ export default {
     if (sub === 'test') {
       const id = interaction.options.getInteger('id');
 
-      const mensajes = db.listarMensajes();
+      const mensajes = await db.listarMensajes();
       const msg = mensajes.find(m => m.id === id);
 
       if (!msg) {

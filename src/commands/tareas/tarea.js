@@ -52,7 +52,6 @@ export default {
         )
     )
 
-
     // ✅ COMPLETAR
     .addSubcommand(sub =>
       sub.setName('completar')
@@ -86,14 +85,14 @@ export default {
         return interaction.editReply('❌ La fecha no puede ser pasada.');
       }
 
-      const id = db.crearTarea(userId, desc, fecha.toISOString());
+      const id = await db.crearTarea(userId, desc, fecha.toISOString());
 
       if (recordatorios) {
         const unDia = new Date(fecha);
         unDia.setDate(unDia.getDate() - 1);
 
         if (unDia > new Date()) {
-          db.crearRecordatorio(
+          await db.crearRecordatorio(
             id,
             userId,
             `⏰ Tarea: ${desc}`,
@@ -105,13 +104,13 @@ export default {
       return interaction.editReply(`✅ Tarea creada (#${id})`);
     }
 
-    // 📋 LISTAR (REINDEXADO VISUAL)
+    // 📋 LISTAR
     if (sub === 'listar') {
-      const tareas = db.obtenerTareas(userId)
-        .filter(t => t.estado === 'pendiente');
+      const todasLasTareas = await db.obtenerTareas(userId);
+      const tareas = todasLasTareas.filter(t => t.estado === 'pendiente');
 
       if (!tareas.length) {
-        return interaction.editReply('📭 No tenés tareas pendientes.');
+        return interaction.editReply('🔭 No tenés tareas pendientes.');
       }
 
       const texto = tareas.map((t, i) =>
@@ -147,7 +146,7 @@ export default {
         return interaction.editReply('⚠️ No se indicó ningún cambio.');
       }
 
-      const result = db.actualizarTarea(userId, id, cambios);
+      const result = await db.actualizarTarea(userId, id, cambios);
 
       if (result === 0) {
         return interaction.editReply('❌ No existe una tarea con ese ID.');
@@ -156,18 +155,17 @@ export default {
       return interaction.editReply('✅ Tarea actualizada correctamente.');
     }
 
-
     // ✅ COMPLETAR
     if (sub === 'completar') {
       const id = interaction.options.getInteger('id');
 
-      const res = db.completarTarea(userId, id);
+      const res = await db.completarTarea(userId, id);
 
       if (res === 0) {
         return interaction.editReply('❌ No existe una tarea pendiente con ese ID.');
       }
 
-      db.cancelarRecordatoriosTarea(id);
+      await db.cancelarRecordatoriosTarea(id);
 
       return interaction.editReply('🎉 Tarea completada.');
     }

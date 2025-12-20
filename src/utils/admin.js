@@ -1,5 +1,5 @@
 // ARCHIVO admin.js
-import db from '../../database/db.js';
+import db from '../database/db.js';
 
 export async function getAdminRoles() {
   try {
