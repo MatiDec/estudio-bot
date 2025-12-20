@@ -4,10 +4,12 @@ import 'dotenv/config';
 
 const { Pool } = pg;
 
-// Configuración de PostgreSQL
+// Configurar timezone de PostgreSQL
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false
+  ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,
+  // Configurar timezone a Buenos Aires
+  options: '-c timezone=America/Argentina/Buenos_Aires'
 });
 
 // Inicializar tablas
@@ -15,6 +17,9 @@ async function inicializarDB() {
   const client = await pool.connect();
   
   try {
+    // Configurar timezone para esta sesión
+    await client.query("SET timezone = 'America/Argentina/Buenos_Aires'");
+
     // Tabla de configuración
     await client.query(`
       CREATE TABLE IF NOT EXISTS config (
@@ -29,7 +34,7 @@ async function inicializarDB() {
         id SERIAL PRIMARY KEY,
         user_id TEXT,
         descripcion TEXT,
-        fecha_limite TIMESTAMP,
+        fecha_limite TIMESTAMP WITH TIME ZONE,
         estado TEXT DEFAULT 'pendiente'
       )
     `);
@@ -41,7 +46,7 @@ async function inicializarDB() {
         tarea_id INTEGER,
         user_id TEXT,
         mensaje TEXT,
-        fecha TIMESTAMP,
+        fecha TIMESTAMP WITH TIME ZONE,
         enviado INTEGER DEFAULT 0
       )
     `);
@@ -52,12 +57,12 @@ async function inicializarDB() {
         id SERIAL PRIMARY KEY,
         contenido TEXT,
         canal_id TEXT,
-        fecha_envio TIMESTAMP,
+        fecha_envio TIMESTAMP WITH TIME ZONE,
         enviado INTEGER DEFAULT 0
       )
     `);
 
-    console.log('✅ Base de datos PostgreSQL inicializada');
+    console.log('✅ Base de datos PostgreSQL inicializada (UTC-3)');
   } catch (err) {
     console.error('❌ Error inicializando DB:', err);
     throw err;
