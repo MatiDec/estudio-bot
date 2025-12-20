@@ -217,8 +217,7 @@ export default {
     try {
       const result = await client.query(
         `SELECT * FROM recordatorios
-         WHERE enviado = 0 
-         AND fecha AT TIME ZONE 'America/Argentina/Buenos_Aires' <= NOW() AT TIME ZONE 'America/Argentina/Buenos_Aires'`
+         WHERE enviado = 0 AND fecha <= NOW()`
       );
       return result.rows;
     } finally {
@@ -313,8 +312,7 @@ export default {
     try {
       const result = await client.query(
         `SELECT * FROM mensajes
-         WHERE enviado = 0 
-         AND fecha_envio AT TIME ZONE 'America/Argentina/Buenos_Aires' <= NOW() AT TIME ZONE 'America/Argentina/Buenos_Aires'`
+         WHERE enviado = 0 AND fecha_envio <= NOW()`
       );
       return result.rows;
     } finally {

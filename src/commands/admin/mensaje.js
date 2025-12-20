@@ -138,7 +138,6 @@ export default {
       const fechaStr = interaction.options.getString('fecha');
       
       // Parsear fecha en timezone de Argentina
-      // Ejemplo: "2025-12-20 15:07" se interpreta como 15:07 hora de Buenos Aires
       const [datePart, timePart] = fechaStr.split(' ');
       
       if (!datePart || !timePart || !/^\d{4}-\d{2}-\d{2}$/.test(datePart) || !/^\d{2}:\d{2}$/.test(timePart)) {
@@ -148,9 +147,13 @@ export default {
         });
       }
 
-      // Crear fecha especificando explícitamente que es hora de Argentina (UTC-3)
-      const fechaISO = `${datePart}T${timePart}:00.000-03:00`;
-      const fecha = new Date(fechaISO);
+      // Crear la fecha en UTC y luego ajustar a Argentina
+      // Si en Argentina queremos que sean las 15:18, en UTC son las 18:18 (UTC+3)
+      const [year, month, day] = datePart.split('-').map(Number);
+      const [hour, minute] = timePart.split(':').map(Number);
+      
+      // Crear fecha en UTC
+      const fecha = new Date(Date.UTC(year, month - 1, day, hour + 3, minute, 0, 0));
 
       if (isNaN(fecha.getTime())) {
         return interaction.reply({
@@ -159,7 +162,7 @@ export default {
         });
       }
 
-      // Obtener hora actual de Argentina para comparar
+      // Verificar que sea fecha futura
       const ahora = new Date();
       if (fecha <= ahora) {
         return interaction.reply({
@@ -259,7 +262,6 @@ export default {
       }
 
       if (fechaStr) {
-        // Parsear fecha en timezone de Argentina
         const [datePart, timePart] = fechaStr.split(' ');
         
         if (!datePart || !timePart || !/^\d{4}-\d{2}-\d{2}$/.test(datePart) || !/^\d{2}:\d{2}$/.test(timePart)) {
@@ -269,8 +271,11 @@ export default {
           });
         }
 
-        const fechaISO = `${datePart}T${timePart}:00.000-03:00`;
-        const fecha = new Date(fechaISO);
+        const [year, month, day] = datePart.split('-').map(Number);
+        const [hour, minute] = timePart.split(':').map(Number);
+        
+        // Crear fecha en UTC sumando 3 horas (Argentina es UTC-3)
+        const fecha = new Date(Date.UTC(year, month - 1, day, hour + 3, minute, 0, 0));
 
         if (isNaN(fecha.getTime())) {
           return interaction.reply({
