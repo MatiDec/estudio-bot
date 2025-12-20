@@ -4,12 +4,24 @@ import 'dotenv/config';
 
 const { Pool } = pg;
 
-// Configurar timezone de PostgreSQL
+// Helper para convertir fecha a timestamp de Argentina
+function toArgentinaTimestamp(dateString) {
+  // Si viene en formato "YYYY-MM-DD HH:MM", convertir a fecha de Argentina
+  if (dateString.includes(' ')) {
+    const [date, time] = dateString.split(' ');
+    dateString = `${date}T${time}:00-03:00`;
+  }
+  return new Date(dateString).toISOString();
+}
+
+// Helper para obtener la hora actual de Argentina
+function nowArgentina() {
+  return new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Argentina/Buenos_Aires' }));
+}
+
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,
-  // Configurar timezone a Buenos Aires
-  options: '-c timezone=America/Argentina/Buenos_Aires'
+  ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false
 });
 
 // Inicializar tablas
@@ -17,9 +29,6 @@ async function inicializarDB() {
   const client = await pool.connect();
   
   try {
-    // Configurar timezone para esta sesión
-    await client.query("SET timezone = 'America/Argentina/Buenos_Aires'");
-
     // Tabla de configuración
     await client.query(`
       CREATE TABLE IF NOT EXISTS config (
@@ -34,7 +43,7 @@ async function inicializarDB() {
         id SERIAL PRIMARY KEY,
         user_id TEXT,
         descripcion TEXT,
-        fecha_limite TIMESTAMP WITH TIME ZONE,
+        fecha_limite TIMESTAMPTZ,
         estado TEXT DEFAULT 'pendiente'
       )
     `);
@@ -46,7 +55,7 @@ async function inicializarDB() {
         tarea_id INTEGER,
         user_id TEXT,
         mensaje TEXT,
-        fecha TIMESTAMP WITH TIME ZONE,
+        fecha TIMESTAMPTZ,
         enviado INTEGER DEFAULT 0
       )
     `);
@@ -57,7 +66,7 @@ async function inicializarDB() {
         id SERIAL PRIMARY KEY,
         contenido TEXT,
         canal_id TEXT,
-        fecha_envio TIMESTAMP WITH TIME ZONE,
+        fecha_envio TIMESTAMPTZ,
         enviado INTEGER DEFAULT 0
       )
     `);
@@ -208,7 +217,8 @@ export default {
     try {
       const result = await client.query(
         `SELECT * FROM recordatorios
-         WHERE enviado = 0 AND fecha <= NOW()`
+         WHERE enviado = 0 
+         AND fecha AT TIME ZONE 'America/Argentina/Buenos_Aires' <= NOW() AT TIME ZONE 'America/Argentina/Buenos_Aires'`
       );
       return result.rows;
     } finally {
@@ -246,7 +256,7 @@ export default {
     const client = await pool.connect();
     try {
       const result = await client.query(
-        `SELECT * FROM mensajes WHERE enviado = 0`
+        `SELECT * FROM mensajes WHERE enviado = 0 ORDER BY fecha_envio`
       );
       return result.rows;
     } finally {
@@ -303,7 +313,8 @@ export default {
     try {
       const result = await client.query(
         `SELECT * FROM mensajes
-         WHERE enviado = 0 AND fecha_envio <= NOW()`
+         WHERE enviado = 0 
+         AND fecha_envio AT TIME ZONE 'America/Argentina/Buenos_Aires' <= NOW() AT TIME ZONE 'America/Argentina/Buenos_Aires'`
       );
       return result.rows;
     } finally {

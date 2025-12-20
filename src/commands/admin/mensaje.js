@@ -135,13 +135,35 @@ export default {
     if (sub === 'crear') {
       const contenido = interaction.options.getString('contenido');
       const canal = interaction.options.getChannel('canal');
-
       const fechaStr = interaction.options.getString('fecha');
-      const fecha = new Date(fechaStr.replace(' ', 'T'));
-
-      if (isNaN(fecha.getTime()) || fecha < new Date()) {
+      
+      // Parsear fecha en timezone de Argentina
+      // Ejemplo: "2025-12-20 15:07" se interpreta como 15:07 hora de Buenos Aires
+      const [datePart, timePart] = fechaStr.split(' ');
+      
+      if (!datePart || !timePart || !/^\d{4}-\d{2}-\d{2}$/.test(datePart) || !/^\d{2}:\d{2}$/.test(timePart)) {
         return interaction.reply({
-          content: '❌ Fecha inválida o pasada.',
+          content: '❌ Formato inválido. Usá: YYYY-MM-DD HH:MM (ej: 2025-12-20 15:07)',
+          flags: 64
+        });
+      }
+
+      // Crear fecha especificando explícitamente que es hora de Argentina (UTC-3)
+      const fechaISO = `${datePart}T${timePart}:00.000-03:00`;
+      const fecha = new Date(fechaISO);
+
+      if (isNaN(fecha.getTime())) {
+        return interaction.reply({
+          content: '❌ Fecha inválida.',
+          flags: 64
+        });
+      }
+
+      // Obtener hora actual de Argentina para comparar
+      const ahora = new Date();
+      if (fecha <= ahora) {
+        return interaction.reply({
+          content: '❌ La fecha debe ser futura.',
           flags: 64
         });
       }
@@ -161,8 +183,11 @@ export default {
         fecha_envio: fecha.toISOString()
       });
 
+      // Confirmar con la hora que se guardó
+      const horaConfirmacion = `${datePart} ${timePart}`;
+
       return interaction.reply({
-        content: '✅ Mensaje programado correctamente.',
+        content: `✅ Mensaje programado para: ${horaConfirmacion} (hora Argentina)`,
         flags: 64
       });
     }
@@ -179,9 +204,22 @@ export default {
       }
 
       const texto = mensajes
-        .map(m =>
-          `• **#${m.id}**\n📨 ${m.contenido}\n📅 ${new Date(m.fecha_envio).toLocaleString('es-AR')}`
-        ).join('\n\n');
+        .map(m => {
+          // Convertir la fecha a hora argentina
+          const fecha = new Date(m.fecha_envio);
+          const fechaArgentina = fecha.toLocaleString('es-AR', {
+            timeZone: 'America/Argentina/Buenos_Aires',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false
+          });
+          
+          return `• **#${m.id}**\n📨 ${m.contenido}\n📅 ${fechaArgentina}`;
+        })
+        .join('\n\n');
 
       return interaction.reply({
         content: `📢 **Mensajes activos:**\n${texto}`,
@@ -221,11 +259,22 @@ export default {
       }
 
       if (fechaStr) {
-        const fecha = new Date(fechaStr.replace(' ', 'T'));
+        // Parsear fecha en timezone de Argentina
+        const [datePart, timePart] = fechaStr.split(' ');
+        
+        if (!datePart || !timePart || !/^\d{4}-\d{2}-\d{2}$/.test(datePart) || !/^\d{2}:\d{2}$/.test(timePart)) {
+          return interaction.reply({
+            content: '❌ Formato inválido. Usá: YYYY-MM-DD HH:MM',
+            flags: 64
+          });
+        }
+
+        const fechaISO = `${datePart}T${timePart}:00.000-03:00`;
+        const fecha = new Date(fechaISO);
 
         if (isNaN(fecha.getTime())) {
           return interaction.reply({
-            content: '❌ Fecha inválida. Usá YYYY-MM-DD HH:MM',
+            content: '❌ Fecha inválida.',
             flags: 64
           });
         }
