@@ -275,7 +275,7 @@ export default {
         const [hour, minute] = timePart.split(':').map(Number);
         
         // Crear fecha en UTC sumando 3 horas (Argentina es UTC-3)
-        const fecha = new Date(Date.UTC(year, month - 1, day, hour + 3, minute, 0, 0));
+        const fecha = new Date(Date.UTC(year, month - 1, day, hour, minute, 0, 0));
 
         if (isNaN(fecha.getTime())) {
           return interaction.reply({
