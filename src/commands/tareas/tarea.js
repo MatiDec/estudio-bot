@@ -114,7 +114,7 @@ export default {
       }
 
       const texto = tareas.map((t, i) =>
-        `**${i + 1}.** ${t.descripcion}\n📅 ${new Date(t.fecha_limite).toLocaleDateString('es-AR')}`
+        `**${i + 1}.** ${t.descripcion} *(ID: ${t.id})*\n📅 ${new Date(t.fecha_limite).toLocaleDateString('es-AR')}`
       ).join('\n\n');
 
       return interaction.editReply(texto);
