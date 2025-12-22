@@ -82,7 +82,7 @@ export default {
     ),
 
   async execute(interaction) {
-    const sub = interaction.options.getSubcommand();
+    const sub = interaction.options.getSubcommand();/*
     const adminRoles = await getAdminRoles();
 
     // Si no está configurado y no es setrol
@@ -129,7 +129,7 @@ export default {
         content: `✅ Rol administrador agregado: <@&${rol.id}>`,
         flags: 64
       });
-    }
+    }*/
 
     // ➕ CREAR
     if (sub === 'crear') {
