@@ -15,13 +15,17 @@ export async function setAdminRoles(roles) {
 }
 
 export async function isAdmin(interaction) {
-  // Owner siempre tiene permiso
+  // 1️⃣ Owner del servidor
   if (interaction.guild.ownerId === interaction.user.id) return true;
 
+  // 2️⃣ Permiso nativo de Discord: Administrator
+  if (interaction.member.permissions.has('Administrator')) return true;
+
+  // 3️⃣ Roles configurados manualmente
   const adminRoles = await getAdminRoles();
   if (!adminRoles.length) return false;
-  
-  return interaction.member.roles.cache.some(r => 
+
+  return interaction.member.roles.cache.some(r =>
     adminRoles.includes(r.id)
   );
 }
